@@ -1,0 +1,313 @@
+// Import environment functionality for command-line arguments.
+use std::env;
+
+// Import file-system functionality for reading files.
+use std::fs;
+
+// Import input/output functionality for the terminal.
+use std::io;
+
+// Import functionality for terminating the program.
+use std::process;
+
+// Crossterm handles terminal input and terminal modes.
+use crossterm::{
+    // Read keyboard events such as arrows and Q.
+    event::{self, Event, KeyCode},
+
+    // Execute terminal commands.
+    execute,
+
+    // Tools for changing terminal behavior.
+    terminal::{
+        // Restore normal terminal input.
+        disable_raw_mode,
+
+        // Enable direct keyboard input.
+        enable_raw_mode,
+
+        // Switch to the alternate terminal screen.
+        EnterAlternateScreen,
+
+        // Return to the normal terminal screen.
+        LeaveAlternateScreen,
+    },
+};
+
+// Ratatui provides the terminal user interface.
+use ratatui::{
+    // Connect Ratatui with Crossterm.
+    backend::CrosstermBackend,
+
+    // Tools for dividing the terminal into areas.
+    layout::{Constraint, Direction, Layout},
+
+    // Widgets used to build our interface.
+    widgets::{Block, Borders, Paragraph},
+
+    // Represents the Ratatui terminal.
+    Terminal,
+};
+
+// Stores the current state of our application.
+struct App {
+    // Name of the file currently being displayed.
+    filename: String,
+
+    // Every line of the file stored separately.
+    lines: Vec<String>,
+
+    // Current vertical position in the file.
+    scroll: usize,
+}
+
+
+
+impl App {
+    // Create a new App from the filename and file contents.
+    fn new(filename: String, contents: String) -> Self {
+
+        // Split the file contents into individual lines.
+        let lines = contents
+
+            // Create an iterator over the file's lines.
+            .lines()
+
+            // Convert each &str into an owned String.
+            .map(String::from)
+
+            // Collect all lines into a Vec<String>.
+            .collect();
+
+        // Create the initial application state.
+        Self {
+            // Store the filename.
+            filename,
+
+            // Store all the file's lines.
+            lines,
+
+            // Start at the beginning of the file.
+            scroll: 0,
+        }
+    }
+
+    // Move the viewer one line toward the beginning.
+    fn scroll_up(&mut self) {
+
+        // Make sure we don't move before the first line.
+        if self.scroll > 0 {
+
+            // Move the current position up by one.
+            self.scroll -= 1;
+        }
+    }
+
+    // Move the viewer one line toward the end.
+    fn scroll_down(&mut self) {
+
+        // Make sure we don't move beyond the file.
+        if self.scroll + 1 < self.lines.len() {
+
+            // Move the current position down by one.
+            self.scroll += 1;
+        }
+    }
+}
+
+// The main function returns a Result so errors can be propagated.
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+
+    // Collect all command-line arguments into a vector.
+    let args: Vec<String> = env::args().collect();
+
+    // Make sure the user supplied a filename.
+    if args.len() < 2 {
+        eprintln!("Usage: rcat <file>");
+        process::exit(1);
+    }
+
+    // Get the filename from the first command-line argument.
+    let filename = &args[1];
+
+    // Read the entire file into a String.
+    let contents = match fs::read_to_string(filename) {
+
+        // The file was read successfully.
+        Ok(contents) => contents,
+
+        // Handle an error if the file cannot be read.
+        Err(error) => {
+            eprintln!(
+                "rcat: cannot read '{}': {}",
+                filename,
+                error
+            );
+
+            // Exit with a failure status.
+            process::exit(1);
+        }
+    };
+
+    // Create the application's initial state.
+    let mut app = App::new(
+        filename.clone(),
+        contents,
+    );
+
+    // Enable raw mode so we can receive individual key presses.
+    enable_raw_mode()?;
+
+    // Get access to the terminal's standard output.
+    let mut stdout = io::stdout();
+
+    // Switch to the terminal's alternate screen.
+    execute!(
+        stdout,
+        EnterAlternateScreen
+    )?;
+
+    // Create a Ratatui backend using Crossterm.
+    let backend = CrosstermBackend::new(stdout);
+
+    // Create the Ratatui terminal instance.
+    let mut terminal = Terminal::new(backend)?;
+
+    // Start the application's main event loop.
+    let result = run_app(
+        &mut terminal,
+        &mut app,
+    );
+
+    // Restore normal terminal input.
+    disable_raw_mode()?;
+
+    // Return to the user's normal terminal screen.
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen
+    )?;
+
+    // Make the terminal cursor visible again.
+    terminal.show_cursor()?;
+
+    // Return any error produced by the application.
+    result?;
+
+    // Return successfully from main.
+    Ok(())
+}
+
+// The event loop draws the UI and responds to keyboard input.
+fn run_app(
+    // Mutable access allows us to draw on the terminal.
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+
+    // Mutable access allows us to update the application state.
+    app: &mut App,
+) -> io::Result<()> {
+
+    // Continue running until the user chooses to quit.
+    loop {
+
+        // Draw the current state of the application.
+        terminal.draw(|frame| {
+
+            // Get the size of the available terminal area.
+            let size = frame.area();
+
+            // Divide the terminal into file and footer areas.
+            let chunks = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([
+                    // Allocate 90% of the screen to the file.
+                    Constraint::Percentage(90),
+
+                    // Allocate 10% of the screen to the footer.
+                    Constraint::Percentage(10),
+                ])
+                .split(size);
+
+            // Start with the line at the current scroll position.
+            let text = app
+                .lines
+                .iter()
+                .skip(app.scroll)
+                .cloned()
+                .collect::<Vec<String>>()
+                .join("\n");
+
+            // Create a paragraph containing the file contents.
+            let file_view = Paragraph::new(text)
+                .block(
+                    Block::default()
+                        // Use the filename as the block title.
+                        .title(format!(" {} ", app.filename))
+
+                        // Draw a border around the file viewer.
+                        .borders(Borders::ALL)
+                );
+
+            // Render the file viewer in the first screen area.
+            frame.render_widget(
+                file_view,
+                chunks[0],
+            );
+
+            // Create the footer containing keyboard controls.
+            let footer = Paragraph::new(
+                " ↑ ↓ Navigate    Q Quit "
+            )
+            .block(
+                Block::default()
+                    // Give the footer a title.
+                    .title(" Controls ")
+
+                    // Draw a border around the footer.
+                    .borders(Borders::ALL)
+            );
+
+            // Render the footer in the second screen area.
+            frame.render_widget(
+                footer,
+                chunks[1],
+            );
+        })?;
+
+        // Check whether a keyboard event is available.
+        if event::poll(
+            std::time::Duration::from_millis(100)
+        )? {
+
+            // Read the event from the terminal.
+            if let Event::Key(key) = event::read()? {
+
+                // Check which key was pressed.
+                match key.code {
+
+                    // Quit when either uppercase or lowercase Q is pressed.
+                    KeyCode::Char('q') |
+                    KeyCode::Char('Q') => {
+                        break;
+                    }
+
+                    // Scroll toward the beginning of the file.
+                    KeyCode::Up => {
+                        app.scroll_up();
+                    }
+
+                    // Scroll toward the end of the file.
+                    KeyCode::Down => {
+                        app.scroll_down();
+                    }
+
+                    // Ignore any other key.
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    // Return successfully when the application exits.
+    Ok(())
+}
