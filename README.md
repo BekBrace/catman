@@ -19,12 +19,6 @@ catman allows you to view text files directly inside your terminal using an inte
 - **Ratatui** – Library for building terminal user interfaces (TUIs).
 - **Crossterm** – Cross-platform terminal manipulation and keyboard event handling.
 
-## 📦 Installation
 
-Make sure you have Rust and Cargo installed.
+**Built by Amir | BekBrace** ☕
 
-Clone the repository:
-
-```bash
-git clone https://github.com/YOUR_USERNAME/catman.git
-cd catman
