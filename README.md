@@ -4,19 +4,19 @@ A simple terminal-based file viewer written in Rust, built with **Ratatui** and 
 
 catman allows you to view text files directly inside your terminal using an interactive interface. Navigate through file contents with the arrow keys and quit whenever you're done.
 
-## ✨ Features
+## ✨ What it does
 
-- Read text files from the command line.
+- Read text files (.txt and .pdf files :)) from the command line.
 - Display file contents inside a terminal UI.
 - Navigate through files using the Up and Down arrow keys.
 - Show the current filename in the interface.
 - Clean terminal layout with bordered panels.
 - Restore the original terminal screen when exiting.
 
-## 🛠️ Technologies
+## 🛠️ Tech
 
 - **Rust** – Systems programming language.
-- **Ratatui** – Library for building terminal user interfaces (TUIs).
+- **Ratatui** – Library for building terminal user interfaces (TUIs) [ratatui.rs]
 - **Crossterm** – Cross-platform terminal manipulation and keyboard event handling.
 
 
